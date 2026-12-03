@@ -472,7 +472,8 @@ $fabBaseGlobals = $GLOBALS;
 unset($fabBaseGlobals['GLOBALS'], $fabBaseGlobals['fabBaseGlobals']);
 $fabKeep = ['fabNextId', 'fabFileGames', 'fabBaseGlobals', 'fabCmd', 'fabLine', 'fabKeep', 'fabReply', '_SERVER', '_GET', '_POST', 'argv', 'argc'];
 
-fwrite(STDOUT, json_encode(["ok" => true, "ready" => true, "memory" => $fabUseMemory, "php" => PHP_VERSION]) . "\n");
+$fabCpus = intval(trim((string)@shell_exec("nproc 2>/dev/null"))) ?: 1;  // cores this engine can use
+fwrite(STDOUT, json_encode(["ok" => true, "ready" => true, "memory" => $fabUseMemory, "php" => PHP_VERSION, "cpus" => $fabCpus]) . "\n");
 
 while (($fabLine = fgets(STDIN)) !== false) {
   if (trim($fabLine) === '') continue;
