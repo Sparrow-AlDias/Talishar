@@ -28,6 +28,7 @@ if (!defined('LOBBY_DISCONNECT_TIMEOUT_MS')) define('LOBBY_DISCONNECT_TIMEOUT_MS
 
 function WriteCache($name, $data)
 {
+  if (isset($GLOBALS['FAB_BOT_STORE'])) return $GLOBALS['FAB_BOT_STORE']->writeCache($name, $data); // FAB-BOT: in-memory engine (BotCLI.php)
   if ($name == 0) return;
   $serData = serialize(trim($data));
   // 0666: segments must stay writable even if first created by a root CLI
@@ -44,6 +45,7 @@ function WriteCache($name, $data)
 
 function WriteGamestateCache($name, $data)
 {
+  if (isset($GLOBALS['FAB_BOT_STORE'])) return $GLOBALS['FAB_BOT_STORE']->writeGamestateCache($name, $data); // FAB-BOT: in-memory engine (BotCLI.php)
   if ($name == 0) return;
   $serData = serialize(trim($data));
   $needed = strlen($serData) + 16; // payload + seqlock header
@@ -79,6 +81,7 @@ function WriteGamestateCache($name, $data)
 
 function ReadGamestateCache($name)
 {
+  if (isset($GLOBALS['FAB_BOT_STORE'])) return $GLOBALS['FAB_BOT_STORE']->readGamestateCache($name); // FAB-BOT: in-memory engine (BotCLI.php)
   $key = GamestateID($name);
   for ($try = 0; $try < 10; $try++) {
     $id = @shmop_open($key, "a", 0, 0);
@@ -123,6 +126,7 @@ function ReadCache($name)
 
 function ShmopReadCache($name)
 {
+  if (isset($GLOBALS['FAB_BOT_STORE'])) return $GLOBALS['FAB_BOT_STORE']->shmopReadCache($name); // FAB-BOT: in-memory engine (BotCLI.php)
   if (!trim($name)) {
     return "";
   }
@@ -135,6 +139,7 @@ function ShmopReadCache($name)
 
 function DeleteCache($name)
 {
+  if (isset($GLOBALS['FAB_BOT_STORE'])) return $GLOBALS['FAB_BOT_STORE']->deleteCache($name); // FAB-BOT: in-memory engine (BotCLI.php)
   DeleteGameCacheSentinel($name);
   //Always try to delete shmop
   $id = @shmop_open($name, "w", 0666, 128);
