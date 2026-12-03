@@ -2,7 +2,9 @@
 // FAB-BOT: lobby shortcut for the headless bot. The real lobby (APIs/CreateGame.php +
 // APIs/JoinGame.php) only accepts decks as deckbuilder links fetched from the internet,
 // so this writes the same lobby files they write, from two deck files posted as JSON:
-//   {"p1Deck": "<pNDeck.txt contents>", "p2Deck": "...", "firstPlayer": 1, "format": "cc"}
+//   {"p1Deck": "<pNDeck.txt contents>", "p2Deck": "...", "firstPlayer": 1, "format": "cc", "seed": 42}
+// "seed" (optional) seeds the opening shuffle (see Start.php); later shuffles are seeded
+// by Talishar itself from a hash of the gamestate.
 // Start the game afterwards with the normal Start.php?gameName=N&playerID=1.
 // Disabled unless the server sets FAB_BOT_API=1.
 
@@ -45,6 +47,7 @@ file_put_contents($gameDir . "p2Deck.txt", $p2DeckFile);
 copy($gameDir . "p1Deck.txt", $gameDir . "p1DeckOrig.txt");
 copy($gameDir . "p2Deck.txt", $gameDir . "p2DeckOrig.txt");
 file_put_contents($gameDir . "gamelog.txt", "");
+if (isset($body["seed"])) file_put_contents($gameDir . "botSeed.txt", strval(intval($body["seed"])));
 
 // Lobby state as JoinGame.php leaves it once both players have submitted: ready to start.
 $p1Data = [1];

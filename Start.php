@@ -131,6 +131,9 @@ $currentPlayer = 0;
 $isReplay = 0;
 WriteCache($gameName, ($currentUpdate + 1) . "!" . $currentTime . "!" . $currentTime . "!-1!-1!" . $currentTime . "!"  . $p1Hero . "!" . $p2Hero . "!" . $visibility . "!" . $isReplay . "!0!0!" . $format . "!" . $MGS_GameStarted . "!" . $p1chatEnabled . "!" . $p2chatEnabled); //Initialize SHMOP cache for this game
 
+// FAB-BOT: seed the opening shuffle of bot games. GameSetup() shuffles with SKIPSEED, which
+// uses PHP's unseeded mt_rand, so the opening hands could not be reproduced.
+if (getenv("FAB_BOT_API") === "1" && is_file($gameDir . "botSeed.txt")) mt_srand(intval(file_get_contents($gameDir . "botSeed.txt")));
 ob_start();
 include "ParseGamestate.php";
 include "StartEffects.php";
