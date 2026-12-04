@@ -353,6 +353,10 @@ include "AI/CombatDummy.php";
 include "Libraries/HTTPLibraries.php";
 include_once "Libraries/ReplayLibraries.php";
 require_once "Libraries/CoreLibraries.php";
+// FAB-BOT: what ParseGamestate.php requires; `state` on an imported game can come before any parse.
+require_once "Libraries/GamestateCompatibility.php";
+require_once "Constants.php";
+require_once "Libraries/HandInstanceIDs.php";
 include_once "./includes/dbh.inc.php";
 include_once "./includes/functions.inc.php";
 include_once "APIKeys/APIKeys.php";
@@ -584,6 +588,29 @@ while (($fabLine = fgets(STDIN)) !== false) {
         $fabTo = FabNewGameId();
         if (!$fabUseMemory) $fabFileGames[$fabTo] = true;
         FabCopyGame((string)$fabCmd["game"], $fabTo);
+        $fabReply["game"] = $fabTo;
+        break;
+
+      case "import":
+        // FAB-BOT: copy a game the web server is running (its Games/<id>/ folder and shared-memory
+        // caches) into a new in-memory game, so a bot playing over HTTP can search it on forks.
+        if (!$fabUseMemory) throw new RuntimeException("import needs the in-memory mode.");
+        $fabFrom = (string)intval($fabCmd["game"]);
+        $fabTo = FabNewGameId();
+        FabBotFS::native(function () use ($fabFrom, $fabTo) {
+          $dir = __DIR__ . "/Games/$fabFrom";
+          if (!is_dir($dir)) throw new RuntimeException("No game $fabFrom on disk.");
+          FabBotFS::$files[$fabTo] = [];
+          foreach (scandir($dir) as $f) {
+            if (is_file("$dir/$f") && !str_ends_with($f, ".lock")) FabBotFS::$files[$fabTo][$f] = file_get_contents("$dir/$f");
+          }
+        });
+        $fabStore = $GLOBALS['FAB_BOT_STORE'];
+        unset($GLOBALS['FAB_BOT_STORE']);  // read the web server's real shared memory
+        try { $fabLobby = ReadCache($fabFrom); $fabGs = ReadGamestateCache($fabFrom); }
+        finally { $GLOBALS['FAB_BOT_STORE'] = $fabStore; }
+        if ($fabLobby !== "" && $fabLobby !== false) WriteCache($fabTo, $fabLobby);
+        if ($fabGs !== "" && $fabGs !== false) WriteGamestateCache($fabTo, $fabGs);
         $fabReply["game"] = $fabTo;
         break;
 
