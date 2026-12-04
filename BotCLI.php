@@ -640,6 +640,27 @@ while (($fabLine = fgets(STDIN)) !== false) {
         eval($fabWriteGamestate);
         break;
 
+      case "export":
+        // FAB-BOT: a game's files and caches as one string, for `load` in another engine process
+        // (Phase 3 runs its guesses of the hidden cards in parallel).
+        if (!$fabUseMemory) throw new RuntimeException("export needs the in-memory mode.");
+        $fabG = (string)$fabCmd["game"];
+        if (!isset(FabBotFS::$files[$fabG])) throw new RuntimeException("No such game.");
+        $fabReply["blob"] = base64_encode(serialize([FabBotFS::$files[$fabG], FabBotFS::$cache[$fabG] ?? null, FabBotFS::$gsCache[$fabG] ?? null]));
+        break;
+
+      case "load":
+        // FAB-BOT: a new game from an `export` blob.
+        if (!$fabUseMemory) throw new RuntimeException("load needs the in-memory mode.");
+        $fabData = unserialize(base64_decode((string)$fabCmd["blob"], true), ["allowed_classes" => false]);
+        if (!is_array($fabData) || count($fabData) != 3 || !is_array($fabData[0])) throw new RuntimeException("Bad blob.");
+        $fabTo = FabNewGameId();
+        FabBotFS::$files[$fabTo] = $fabData[0];
+        if ($fabData[1] !== null) FabBotFS::$cache[$fabTo] = $fabData[1];
+        if ($fabData[2] !== null) FabBotFS::$gsCache[$fabTo] = $fabData[2];
+        $fabReply["game"] = $fabTo;
+        break;
+
       case "delete":
         FabDeleteGame((string)$fabCmd["game"]);
         unset($fabFileGames[(string)$fabCmd["game"]]);
