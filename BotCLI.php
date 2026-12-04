@@ -614,6 +614,32 @@ while (($fabLine = fgets(STDIN)) !== false) {
         $fabReply["game"] = $fabTo;
         break;
 
+      case "redeal":
+        // FAB-BOT: determinization for search. Shuffle a player's hidden cards (hand, if asked, plus
+        // the deck except its known bottom `bottom` cards) with `seed` and deal the same counts back,
+        // so a fork holds one plausible guess of what that player could have.
+        $gameName = (string)$fabCmd["game"];
+        if (!isset(FabBotFS::$files[$gameName]) && !is_file("./Games/$gameName/gamestate.txt")) throw new RuntimeException("No such game.");
+        $filename = "./Games/$gameName/gamestate.txt";
+        $fabP = intval($fabCmd["player"]) == 2 ? 2 : 1;
+        ParseGamestate();
+        $fabHand = &${"p{$fabP}Hand"};
+        $fabDeck = &${"p{$fabP}Deck"};
+        $fabWithHand = !empty($fabCmd["hand"]);
+        $fabBottom = max(0, min(count($fabDeck), intval($fabCmd["bottom"] ?? 0)));
+        $fabTop = array_slice($fabDeck, 0, count($fabDeck) - $fabBottom);
+        $fabPool = array_merge($fabWithHand ? $fabHand : [], $fabTop);
+        mt_srand(intval($fabCmd["seed"] ?? 0));
+        for ($fabI = count($fabPool) - 1; $fabI > 0; --$fabI) {
+          $fabJ = mt_rand(0, $fabI);
+          [$fabPool[$fabI], $fabPool[$fabJ]] = [$fabPool[$fabJ], $fabPool[$fabI]];
+        }
+        if ($fabWithHand) $fabHand = array_slice($fabPool, 0, count($fabHand));
+        $fabDeck = array_merge(array_slice($fabPool, $fabWithHand ? count($fabHand) : 0), array_slice($fabDeck, count($fabDeck) - $fabBottom));
+        unset($fabHand, $fabDeck);
+        eval($fabWriteGamestate);
+        break;
+
       case "delete":
         FabDeleteGame((string)$fabCmd["game"]);
         unset($fabFileGames[(string)$fabCmd["game"]]);
