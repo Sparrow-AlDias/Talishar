@@ -640,6 +640,17 @@ while (($fabLine = fgets(STDIN)) !== false) {
         eval($fabWriteGamestate);
         break;
 
+      case "sethealth":
+        // FAB-BOT: set a player's life in a fork, so a search can play a lethal turn to its end and
+        // count its total damage (the game would otherwise end at 0, mid-turn).
+        $gameName = (string)$fabCmd["game"];
+        if (!isset(FabBotFS::$files[$gameName]) && !is_file("./Games/$gameName/gamestate.txt")) throw new RuntimeException("No such game.");
+        $filename = "./Games/$gameName/gamestate.txt";
+        ParseGamestate();
+        $playerHealths[intval($fabCmd["player"]) == 2 ? 1 : 0] = intval($fabCmd["health"]);
+        eval($fabWriteGamestate);
+        break;
+
       case "export":
         // FAB-BOT: a game's files and caches as one string, for `load` in another engine process
         // (Phase 3 runs its guesses of the hidden cards in parallel).
