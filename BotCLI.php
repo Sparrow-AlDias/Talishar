@@ -393,6 +393,18 @@ foreach (['fabStart', 'fabInput', 'fabInputAPI'] as $fabName) {
   // The request scripts cap themselves at 1 s of CPU; that would kill this long-lived process.
   $$fabName = str_replace(["@set_time_limit(1);", "@ini_set('max_execution_time', '1');"], "", $$fabName);
 }
+// FAB-BOT: the per-action scripts run from files with `include`, not `eval`: with opcache on
+// (memory_backend.py starts PHP with it) an included file is compiled once, while eval
+// recompiled the whole of ProcessInput.php on every action. Same global scope either way.
+function FabScriptFile(string $name, string $code): string
+{
+  $f = sys_get_temp_dir() . "/fabbot-" . getmypid() . "-$name.php";
+  file_put_contents($f, "<?php " . str_replace('__DIR__', var_export(__DIR__, true), $code));
+  register_shutdown_function(fn() => @unlink($f));
+  return $f;
+}
+$fabInputFile = FabScriptFile("input", $fabInput);
+$fabInputAPIFile = FabScriptFile("inputapi", $fabInputAPI);
 
 if ($fabUseMemory) {
   $GLOBALS['FAB_BOT_STORE'] = new FabBotFS();
@@ -479,15 +491,22 @@ $fabKeep = ['fabNextId', 'fabFileGames', 'fabBaseGlobals', 'fabCmd', 'fabLine', 
 $fabCpus = intval(trim((string)@shell_exec("nproc 2>/dev/null"))) ?: 1;  // cores this engine can use
 fwrite(STDOUT, json_encode(["ok" => true, "ready" => true, "memory" => $fabUseMemory, "php" => PHP_VERSION, "cpus" => $fabCpus]) . "\n");
 
+// Reset every global to its post-load value (step 20 of the plan: no leaks between games).
+// FAB-BOT: a function so "act" with "next" can reset again before building the next state.
+function FabResetGlobals(): void
+{
+  global $fabBaseGlobals, $fabKeep;
+  foreach (array_keys($GLOBALS) as $k) {
+    if ($k !== 'GLOBALS' && !array_key_exists($k, $fabBaseGlobals) && !in_array($k, $fabKeep, true)) unset($GLOBALS[$k]);
+  }
+  foreach ($fabBaseGlobals as $k => $v) {
+    if (!in_array($k, $fabKeep, true)) $GLOBALS[$k] = $v;
+  }
+}
+
 while (($fabLine = fgets(STDIN)) !== false) {
   if (trim($fabLine) === '') continue;
-  // Reset every global to its post-load value (step 20 of the plan: no leaks between games).
-  foreach (array_keys($GLOBALS) as $fabK) {
-    if ($fabK !== 'GLOBALS' && !array_key_exists($fabK, $fabBaseGlobals) && !in_array($fabK, $fabKeep, true)) unset($GLOBALS[$fabK]);
-  }
-  foreach ($fabBaseGlobals as $fabK => $fabV) {
-    if (!in_array($fabK, $fabKeep, true)) $GLOBALS[$fabK] = $fabV;
-  }
+  FabResetGlobals();
   $fabReply = ["ok" => true];
   try {
     $fabCmd = json_decode($fabLine, true, 512, JSON_THROW_ON_ERROR);
@@ -552,7 +571,7 @@ while (($fabLine = fgets(STDIN)) !== false) {
           $submission = json_decode(json_encode($fabCmd["submission"]));
           ParseGamestate();
           $replayCommandCountBefore = IsReplay() ? 0 : ReplayCommandCount($filepath . "commandfile.txt");
-          eval($fabInputAPI);
+          include $fabInputAPIFile;
         } else {
           // ProcessInput.php: query string parameters, validated as there.
           $buttonInput = sanitizeString((string)($fabCmd["buttonInput"] ?? ""));
@@ -567,10 +586,17 @@ while (($fabLine = fgets(STDIN)) !== false) {
           $replayCommandCountBefore = IsReplay() ? 0 : ReplayCommandCount($filepath . "commandfile.txt");
           $isReplayAdvance = false;
           $replayUndoHasRecordedResponse = false;
-          eval($fabInput);
+          include $fabInputFile;
         }
         FlushLogBuffer();
         $fabReply["reply"] = ob_get_clean();
+        if (!empty($fabCmd["next"])) {
+          // FAB-BOT: also answer the "next" that always follows an action, saving a round trip;
+          // globals are reset first, so the state is built exactly as a separate "next" builds it.
+          FabResetGlobals();
+          $fabReply["player"] = FabCurrentPlayer((string)$fabCmd["game"]);
+          $fabReply["state"] = FabState((string)$fabCmd["game"], $fabReply["player"]);
+        }
         break;
 
       case "state":
